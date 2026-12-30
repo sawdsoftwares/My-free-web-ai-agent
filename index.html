@@ -81,7 +81,7 @@
       statusEl.textContent = `Loading GitHub skill: ${skillKey}...`;
       const docs = (await Promise.all(SKILLS[skillKey].map(fetchRepoFile))).join("\n\n");
 
-      const systemPrompt = `${personality}\n\n# Active Skill (${skillKey.upperCase()})\n${docs}`;
+      const systemPrompt = `${personality}\n\n# Active Skill (${skillKey.toUpperCase()})\n${docs}`;
       const messages = [
         { role: "system", content: systemPrompt },
         ...history,
