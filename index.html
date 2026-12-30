@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>My Modular Claude-Style AI</title>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 720px; margin: 2rem auto; padding: 0 1rem; background: #1e1e1e; color: #eee; }
+    #chat { height: 420px; overflow-y: auto; border: 1px solid #333; padding: 1rem; border-radius: 8px; background: #141414; margin-bottom: 1rem; white-space: pre-wrap; }
+    .msg-user { color: #7dd3fc; margin-bottom: 0.75rem; }
+    .msg-ai { color: #e2e8f0; margin-bottom: 1.25rem; }
+    .status { font-size: 0.85rem; color: #94a3b8; margin-bottom: 0.5rem; }
+    form { display: flex; gap: 0.5rem; }
+    input { flex: 1; padding: 0.75rem; border-radius: 6px; border: 1px solid #444; background: #262626; color: #fff; }
+    button { padding: 0.75rem 1.25rem; border-radius: 6px; border: none; background: #d97757; color: #fff; font-weight: bold; cursor: pointer; }
+    button:disabled { opacity: 0.5; cursor: not-allowed; }
+  </style>
+</head>
+<body>
+  <h2>My Modular AI Agent</h2>
+  <div id="status" class="status">Initializing browser AI engine...</div>
+  <div id="chat"></div>
+  <form id="form">
+    <input id="input" placeholder="Ask for code, creative ideas, or research..." disabled />
+    <button id="send" type="submit" disabled>Send</button>
+  </form>
+
+  <script type="module">
+    import * as webllm from "https://esm.run/@mlc-ai/web-llm";
+
+    const GITHUB_USER = "sawdsoftwares";
+    const REPO_NAME = "My-free-web-ai-agent";
+    const BASE_URL = `.`;
+    const MODEL_ID = "Qwen2.5-3B-Instruct-q4f16_1-MLC";
+
+    const SKILLS = {
+      coding: ["coding/debugging-checklist.md", "coding/clean-code-rules.md", "coding/security-basics.md"],
+      creative: ["creative/brainstorming-methods.md", "creative/writing-clarity.md"],
+      research: ["research/problem-solving.md", "data/analysis-checklist.md"]
+    };
+
+    const statusEl = document.getElementById("status");
+    const chatEl = document.getElementById("chat");
+    const inputEl = document.getElementById("input");
+    const sendBtn = document.getElementById("send");
+
+    async function fetchRepoFile(path) {
+      const res = await fetch(`${BASE_URL}/${path}`);
+      return res.ok ? await res.text() : "";
+    }
+
+    const personality = await fetchRepoFile("system/personality.md");
+
+    const engine = await webllm.CreateMLCEngine(MODEL_ID, {
+      initProgressCallback: (report) => {
+        statusEl.textContent = report.text;
+      }
+    });
+
+    statusEl.textContent = "Ready! Running 100% free in your browser.";
+    inputEl.disabled = false;
+    sendBtn.disabled = false;
+
+    const history = [];
+
+    document.getElementById("form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const text = inputEl.value.trim();
+      if (!text) return;
+
+      inputEl.value = "";
+      inputEl.disabled = true;
+      sendBtn.disabled = true;
+
+      chatEl.innerHTML += `<div class="msg-user"><strong>You:</strong> ${text}</div>`;
+
+      const lower = text.toLowerCase();
+      let skillKey = "research";
+      if (/code|python|js|bug|error|function|html|css|script|api/.test(lower)) skillKey = "coding";
+      else if (/write|story|idea|brainstorm|creative|poem|essay/.test(lower)) skillKey = "creative";
+
+      statusEl.textContent = `Loading GitHub skill: ${skillKey}...`;
+      const docs = (await Promise.all(SKILLS[skillKey].map(fetchRepoFile))).join("\n\n");
+
+      const systemPrompt = `${personality}\n\n# Active Skill (${skillKey.upperCase()})\n${docs}`;
+      const messages = [
+        { role: "system", content: systemPrompt },
+        ...history,
+        { role: "user", content: text }
+      ];
+
+      const aiDiv = document.createElement("div");
+      aiDiv.className = "msg-ai";
+      aiDiv.innerHTML = `<strong>Agent [${skillKey}]:</strong> `;
+      chatEl.appendChild(aiDiv);
+
+      const chunks = await engine.chat.completions.create({ messages, stream: true });
+      let fullReply = "";
+      for await (const chunk of chunks) {
+        const delta = chunk.choices[0]?.delta?.content || "";
+        fullReply += delta;
+        aiDiv.textContent = `Agent [${skillKey}]: ${fullReply}`;
+        chatEl.scrollTop = chatEl.scrollHeight;
+      }
+
+      history.push({ role: "user", content: text }, { role: "assistant", content: fullReply });
+      statusEl.textContent = "Ready.";
+      inputEl.disabled = false;
+      sendBtn.disabled = false;
+      inputEl.focus();
+    });
+  </script>
+</body>
+</html>
